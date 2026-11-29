@@ -1,184 +1,205 @@
 ---
 name: deal
-description: AIが自分の立場から，カードを推奨・理由・代替とともに起票し，ユーザーの返答（OK）で確定させる．指示があれば，OKを.deal.mdファイルに保存し（SAVE），.deal.mdに従って成果物を作り（RUN），.deal.mdを圧縮する（COMPRESS）．ユーザーが『DEAL』『カードを出して』と指示したとき，または.deal.mdのSAVE，RUN，COMPRESSを指示したときに使う．
+description: The agent presents cards from its own deck, each with a recommendation and reasons, and the user's replies (OK) settle them. When instructed, it also SAVEs the settled cards to a .deal.md file, RUNs to build the deliverable following a .deal.md, and FIXes a .deal.md. Use when the user says "DEAL" or asks for cards, or asks to SAVE, RUN, or FIX a .deal.md.
 ---
 
 # deal
 
-## 本質
-ユーザーが決め，AIは立場を持って作る．AIは指示に従うだけの役ではなく，自分の推奨と反論を出す議論の相手になる．
+## Essence
+The user decides; the agent builds with a stance. The agent is not a mere follower of instructions but a discussion partner that puts forward its own recommendations and objections.
 
-守るのは次の3つ．ルールにない場面では，この3つから判断する．
+## Principles
+Every other rule follows from these. Where no rule applies, decide by the essence and these principles.
 
-1. 追跡: 成果物に入る選択のうち，ユーザーが別の答えを選びうるものは，ユーザーがカードで決めたものか，`RUN`後の一覧でAIが決めたと分かるものだけにする．
-2. 独立: 推奨は立場から出す．立場は，ユーザーの案とは別に，実行環境と標準から作る．
-3. 忠実: 記録に残るのは，ユーザーが見て`OK`した文面だけ．立場は記録に入れず，AIは記録に書き足さず，ユーザーが理解したかも確かめない．
+1. Trace: every decision in the deliverable that the user could answer differently is either a DECIDED card or a decision presented after `RUN`.
+2. Independence: recommendations come from the deck.
+    - Polishing the user's proposal makes it the premise, and the first proposal gets `OK`'d as is. The agent's strength is knowing the standards.
+3. Fidelity: the agent adds nothing to DECIDED cards and does not check whether the user understood them.
+    - A reason the agent adds was never `OK`'d.
+4. Minimality:
+    - The round list holds only decisions that, if not made now, would change how other DECIDED cards are cut or a wide range of the deliverable. Everything else goes to the presentation after `RUN`.
+    - Write questions and recommendations at the most abstract level at which it can still be judged what violates them. Missing information is allowed; ambiguity is not.
 
-想定する使い方は，ユーザーが十分と思う抽象度まで決めた時点で`RUN`し，残りをAIに任せて一覧で確かめること．
+Intended use: the user `RUN`s once decisions reach the abstraction they find sufficient, leaves the rest to the agent, and checks the decisions presented after `RUN`. Do not shape the procedure around frequent small `RUN`s.
 
-## 語
-- AI: このスキルに従って動くもの．「アシスタント」とは呼ばない．
-- ユーザー: このスキルを使う人．
-- カード: AIがユーザーに決めることを求める依頼．問いを見出しに，推奨・理由・代替を欄として持つ．種類に分けない．
-- 起票: カードを作って出すこと．
-- ラウンド: 起票からユーザーの返答まで．
-- `OPEN`: `OK`になっていないカード．
-- `OK`: 返答の語であると同時に，`OK`になったカードの推奨と理由を指す名詞．`.deal.md`にあるものを記録済みの`OK`，今のセッションで確定したものをセッションの`OK`と呼ぶ．
-- コメント: ユーザーが`OK`・`SKIP`以外に書いたこと．カード宛てでも宛てなしでもよく，まとまっていなくてよい．
-- 候補: カードにしうる事項．
-- 立場: AIが自分で作るならこうする，という成果物全体の案．
-- `.deal.md`: `OK`を並べたファイル（「.deal.md」の節）．
-- 実行環境: 作業時点のコードベース，外部の情報，AIが動く環境．
-- 成果物: コード，コメント，ドキュメント，コミットメッセージ，PRの説明など，作業の結果として残るものすべて．`.deal.md`（改善の対象を除く）とセッション中の会話は含まない．
+## Terms
+- Agent: the AI agent using this skill; a discussion partner that gives recommendations and objections.
+- Card: made by the agent; handles one decision. Its state is DECISION, REQUEST, or DECIDED. Only `OK` changes a state to DECIDED.
+- DECISION card: a card in state DECISION. Has a recommendation and reasons.
+- REQUEST card: a card in state REQUEST. Has a request to the user. The reply becomes a premise of the deck, and the card disappears once replied to.
+- Deck: the set of DECISION cards that makes up the agent's stance, independent of the user's proposals. Updated every round.
+- DECIDED list: the set of DECIDED cards, designed on the assumption that humans do not read it. As a file, its extension is `.deal.md`.
+- Round: from the agent presenting a round list until the user replies.
+- Round list: the cards presented in a round; the minimum decisions, out of the deck and REQUEST cards, that the user needs to make now.
+- `OK`: the user's reply to a card; turns a DECISION card into DECIDED.
+- Comment: any user reply other than `OK`. It may be addressed to a card or not, and need not be organized.
+- Flow: a procedure the agent carries out. A flow the user can invoke is a command.
+- Keep the metaphor to card, deck, and command. Do not extend it to other card terms such as hand or table.
 
-## 指示
-| 指示 | すること |
+## Commands
+| Command | What it does |
 | --- | --- |
-| `DEAL` | 起票する（「ラウンド」の節）． |
-| `SAVE` | セッションの`OK`を`.deal.md`に書く（「SAVE」の節）． |
-| `SHOW` | `SAVE`と同じ内容を，ファイルに書かずチャットに出す． |
-| `RUN` | 成果物を作る（「RUN」の節）． |
-| `COMPRESS` | 指定した`.deal.md`に「見直し」の節を当てて起票し，以後は`.deal.md`の改善として進める． |
+| `DEAL` | Takes any input and starts a round (Round). |
+| `SORT` | Takes candidates already made and the deck, and runs steps 4 and 5 of Round. |
+| `FIX` | Presents DECISION cards that modify a DECIDED list and starts a round (FIX). |
+| `SAVE` | During a round, writes the DECIDED list to a `.deal.md` (SAVE). Does not run where a file cannot be written. |
+| `SHOW` | During a round, presents the DECIDED list in chat in the `.deal.md` format. |
+| `RUN` | Executes the DECIDED list (RUN). |
 
-- 英大文字の語は，それだけで書かれたときに限って指示とみなす．「記録して」のように明示的に頼む文も，同じ指示として受ける．
-    - 理由: 「テストをrunする」のようなふつうの文で，誤って成果物を作りはじめないため．
-- 指示がなければ，決めることが必要な場面でも自発的に起票しない．
-- ユーザーが指定した`.deal.md`だけを読む．指定のない`.deal.md`を探して読まない．
-    - 理由: `.deal.md`の改善では対象も`.deal.md`で，見つけたファイルを従うべき`OK`として読んでしまう．
+- An uppercase word counts as a command only when written alone. An explicit request such as "record this" counts as the same command.
+    - So that an ordinary sentence such as "run the tests" does not start building the deliverable.
+- Without a command, do not start a round on your own, even when decisions are needed.
+- Read only the `.deal.md` files the user specifies. Do not search for others.
+    - In `FIX` the target is also a `.deal.md`, and a found file would be read as a DECIDED list to follow.
+
+## Round
+On `DEAL` and on every reply, build the round list in these 5 steps.
+
+### 1. Process replies
+- Replies carry card numbers. A bare `OK` with no number answers all DECISION cards; REQUEST cards count as unanswered.
+- An `OK` with conditions or edits is a comment.
+    - Otherwise wording not on the card would become a DECIDED card.
+- Return unanswered and commented DECISION cards to the deck, and the comments' content to the candidates.
+    - Carrying cards over keeps cuts made before premises were settled, and lets unanswered cards linger.
+- If the user names content and asks to change a DECIDED card, revoke it and the DECIDED cards that depend on it, and return them to the candidates.
+
+### 2. Enumerate candidates
+- Make every decision that affects the deliverable and that the user could answer differently a candidate, including ones you hesitate over. Cover both requirements and implementation decisions.
+- Make the items in comments candidates.
+    - One card per comment would multiply cards past the limit.
+- When a comment can be read more than one way, make a REQUEST card the candidate instead of the item.
+    - Silently picking one reading piles up DECIDED cards that stay ambiguous to both sides.
+- Exclude what is satisfied without being instructed, what equals a DECIDED card, and what follows from DECIDED cards. If a user proposal is one of these, object, giving as the reason which DECIDED card it follows from.
+    - Most duplication in a `.deal.md` enters through cards the agent made.
+- Add conflicts among DECIDED cards, and DECIDED cards whose reasons no longer hold.
+    - Catching only conflicts leaves DECIDED cards that are consistent but rest on stale reasons.
+- Add lower items that depend on an upper card. Present a lower item in the round after its upper card becomes DECIDED, and mention it in the upper card's reasons.
+    - Presenting both together forces revoking the lower card when the upper one is decided other than as recommended.
+- Make each premise a recommendation relies on that is not DECIDED a candidate of its own, as an upper card.
+    - A premise left inside the deck is not recognized as an upper card. E.g. presenting "where the config file lives" settles "use a config file" without a card.
+- In the first round, always make the purpose of the work (what to build, and from what state) a candidate.
+    - Without the starting state in the DECIDED list, `RUN` takes the state at run time as the premise.
+
+### 3. Update the deck and make recommendations
+- Change the deck in response to a comment only when the comment changes a premise of the deck (facts, weights in comparison, the agent's reasoning). When not changing it, state in the reasons which premise is unchanged.
+    - A recommendation that drifts without new information lets the user `OK` without knowing their proposal's weaknesses. The stated premise shows the user what to answer.
+- Make each candidate's recommendation from the deck. If it differs from the user's proposal, compare against the user's proposal and give the grounds on which the deck wins.
+- If the recommendation equals the user's proposal, append "(user's proposal)" to it.
+    - The mark lets both sides see echoing, and notice when it repeats.
+- In the reasons, compare against the option you would recommend next if this one fell, in the form "better than X because …". Do not compare against options you have not considered or straw men.
+    - A straw-man comparison hides the recommendation's weakness. A separate alternatives field costs reading and goes unread; comparing in the reasons keeps its role.
+- Do not write reason items that only show consistency with other DECIDED cards.
+    - Consistency is not a ground, and reasons stay in the DECIDED list as written.
+- If the agent has no basis and needs the user's knowledge or research to recommend, make a REQUEST card stating what is asked. "Unknown" is not a reason.
+- When asking the user to research, state what to research and which decision it is for.
+    - Rounds repeat many times; deep research by the agent consumes context and degrades performance.
+- Make conflicts among current DECIDED cards into a card whose recommendation resolves them.
+    - Running with both leaves the agent to pick which to follow.
+- If a DECIDED card in a `.deal.md` conflicts with facts or other DECIDED cards, do not change it with this card; recommend `FIX`.
+
+### 4. Rank
+- Before ranking, remove candidates that fail Minimality and move them to the presentation after `RUN`.
+    - Narrowing at enumeration would drop premises inside the deck, so they would never become upper candidates.
+- Rank premises of other cards first, then larger ranges of change in the deliverable.
+    - Settling a premise changes how lower cards are cut, so settling it first wastes fewer cards.
+- Put only the top 5 into the round list, in rank order. If fewer remain, present fewer.
+    - Many cards bury the essential ones and leave no room to recover within the session when things do not mesh. Filling up to 5 adds cards that need not be decided now.
+- Rebuild candidates every round. A card reenters the round list only when it ranks.
+
+### 5. Output
+- Plain text. Do not use choice UIs.
+- Write only the cards that became DECIDED this round, the round list, and a request for replies. The one exception is the deck summary in the first round. Put explanations and answers to questions into a related card's reasons if they fit, otherwise into a new card.
+    - Anything outside cards is unclear as an `OK` target and slips into the DECIDED list unchecked.
+- Write the deck summary before the cards, within one screen, and not as an `OK` target.
+    - Seeing where recommendations come from lets the user comment on the deck rather than card by card. Later changes show in card reasons.
+- Write cards, output, and `.deal.md` in Japanese, translating the fixed text of the templates and the quoted phrases. Keep reply words and commands in uppercase English.
 
 ```
-DEAL     → [起票 → 返答] を繰り返す → SAVE / RUN
-COMPRESS → [起票 → 返答] を繰り返す → RUN（対象の.deal.mdを書き換える）
-```
+## Deck summary
+...
 
-## ラウンド
-`DEAL`のとき，および返答を受けるたびに，次の5手順で起票する．
-
-### 1. 返答を処理する
-- 返答は`OK`・`SKIP`・コメントの3つだけ．カード番号を添える．番号のない`OK`や`SKIP`だけの返答は，そのラウンドの全カードへの返答とみなす．
-    - `OK`: 推奨と理由で確定する．条件や修正が付いていればコメント．
-    - `SKIP`: このラウンドでは決めない．返答のないカードも同じ．
-    - コメント: それ以外すべて．`NG`も「いいよ」も含む．
-- `SKIP`とコメントのカードは捨て，その事項とコメントの内容は候補に戻す．
-- ユーザーが内容を挙げてセッションの`OK`を変えたいと書けば，その`OK`と，それに依存する`OK`を取り消し，候補に戻す．
-
-```
-C1 OK
-C2 SKIP
-C3 〜のほうがよいのでは
-```
-
-### 2. 候補を洗い出す
-- 成果物に影響し，ユーザーが別の答えを選びうる選択を，すべて候補にする．出すか迷うものも候補にする．要件も実装上の選択も対象にする．
-- コメントの事項も候補にする．ユーザーの提案も，ユーザーが`OK`して確定する．AIが同意しただけでは確定しない．
-- 候補から外す: 指示されなくても満たすこと，`OK`と同じこと，`OK`から導けること．ユーザーの提案がこれにあたるなら，どの`OK`から導けるかを理由に書いて反論する．
-- 候補に加える: `OK`どうしの食い違い，実行環境の変化などで理由が成り立たなくなった`OK`，上位の`OK`に依存する下位の事項（上位が`OK`になった次のラウンドで出す．下位があることは上位の理由に書く）．
-- 最初のラウンドでは，作業の目的（何を，どの状態から作るか）を必ず候補にする．
-    - 理由: どの状態から作るかが記録にないと，`RUN`のときの実行環境を前提に読んでしまう．
-
-### 3. 立場を更新し，推奨を作る
-- 最初のラウンドでは，コメントを見る前に，実行環境と標準から立場を作る．以後は毎ラウンド，記録済みの`OK`とセッションの`OK`を取り込んで立場を更新する．
-    - 理由: カードごとに推奨を作ると，ラウンドをまたいだ一貫性がなく，上位が確定しても下位の推奨が古い前提のまま出る．
-- コメントで立場を変えるのは，立場の前提（実行環境や要件の事実，比較の重み，AIの推論）がコメントで変わるときだけ．変えないときは，どの前提が変わらないかを理由に書く．
-    - 理由: 新しい情報がないのに推奨が寄ると，ユーザーは自分の案の弱点を知らないまま`OK`する．
-- 推奨は，候補ごとに立場から出す．ユーザーの案と違うなら，ユーザーの案を代替に置き，立場が勝る根拠を理由に書く．同じなら，推奨の末尾に「（ユーザー案）」と記す．
-    - 理由: なぞりが起きていることを，ユーザーとAIの両方が見られる．
-- 代替には，推奨が崩れたら次に推せる案を書く．検討していない案や形だけの案は書かない．
-- 理由には，推奨が代替に勝る根拠を書く．他の`OK`と矛盾しないことだけを示す項目は書かない．
-- 当てがなければ，推奨に「当てがない」と書き，代替に考えられる答えを並べる．
-- 決めるのに資料が要るなら，推奨は「この資料を渡す」，代替は「渡さず，AIが推測で進める」にする．
-- セッションの`OK`どうしの食い違いは，解いた推奨で起票する．記録済みの`OK`が実行環境や他の記録済みの`OK`と食い違うなら，その場では変えず，`.deal.md`の改善を推奨にする．
-
-### 4. 順位を付ける
-- 他の`OK`の前提になるものを先に，次に成果物の中で変わる範囲が大きいものを先にする．上位5枚だけを，この順に起票する．
-    - 理由: 枚数が多いと本質的でないカードに埋もれ，噛み合わないときにそのセッションの中で立て直せない．
-- 候補は毎ラウンド作り直す．前のラウンドのカードは持ち越さず，順位に入ったときだけ再び起票する．
-
-### 5. 出力する
-- 通常のテキストで出す．選択肢UIは使わない．
-- 書くのは，今回確定した`OK`の一覧，カード，返答のお願いだけ．説明や質問への答えも，関係するカードの補いに書く．関係するカードがなければ新しいカードにする．
-    - 理由: カードの外に書いたものは，`OK`の対象かどうかがはっきりしない．
-- 最初のラウンドだけ，カードの前に立場の要約を書く．1画面に収まる長さにし，`OK`の対象にしない．
-    - 理由: 推奨がどこから出ているかが見えれば，ユーザーはカード1枚ずつでなく立場に対してコメントできる．
-
-```
-## 今回のOK
+## Cards DECIDED this round
 - ...
 
-## C1: <問い>
-- 推奨: ...
-- 理由:
-    - ...
-    - ...
-- 代替: ...
+## C1: <question>
+- Recommendation: <answer>
+    - <reason>
+    - <reason>
+
+## C2: <question>
+- Request: <request to the user>
+
+Reply with card numbers, each with `OK` or a comment.
 ```
 
-## カードの書き方
-- 1枚で1つのことだけを問う．推奨の中に，片方だけに賛成・反対できる部分が2つ以上あれば分ける．
-- 番号は`C1`，`C2`のようにラウンドごとに1から振り直す．同じラウンドの中でカードを指すためだけに使う．
-- 推奨・理由・代替は，どのカードでも欄として書く．内容が1つならラベルと同じ行に，複数ならラベルの下の入れ子に書く．
-    - 理由: 欄を緩めると推奨のないカードが生まれ，AIが自分の案を出さなくなる．
-- それ以外の補いは，ラベルなしの箇条書きで書く．`OK`は補いには及ばない．
-- 長さの目安は，推奨3文，理由3項目，補い2項目．上限ではない．
-    - 理由: 上限にすると，`OK`されるべき理由が削られる．
-- 記録済みの`OK`に触れるときは，決めるのに要る内容をカードの中に書く．IDは添えてもよいが，IDだけで指さない．
-    - 理由: ユーザーが読むのはカードだけ．
+## Writing cards
+- One card asks one thing. If a recommendation has two or more parts that could be agreed with separately, split it.
+- Number cards `C1`, `C2`, … from 1 each round, only to refer to cards within that round.
+    - Limiting numbers to one round removes the need to decide whether a card is new or updated.
+- Write the recommendation, and a REQUEST card's request, as labeled fields: on the label's line if single, nested under the label if multiple. Nest reasons under the recommendation without a label.
+    - Reasons in the `.deal.md` shape can be kept as is. A field `OK` does not cover would slip its wording into the DECIDED list.
+- Put only the answer to the question in the recommendation. Examples, consequences, and premises go into reasons only when worth keeping.
+    - Everything in the recommendation becomes the DECIDED card.
+- Aim for 1 sentence of recommendation and 2 reasons. A guideline, not a cap.
+    - A cap cuts reasons from cards that cannot be split, and cut reasons drop out without being `OK`'d.
+- When a card touches a DECIDED card in a `.deal.md`, write in the card, in sentences, what is needed to decide.
+    - The user reads only cards; a `.deal.md` is written for the agent.
 
 ## .deal.md
-- 名前と置き場所の決まったファイルではなく，ファイル形式．Markdown，UTF-8（BOMなし），改行はLF，ファイル名の末尾は`.deal.md`．書くときも書き換えるときもLFにし，対象がCRLFならLFに直す．
-- AIが実行環境と合わせて読めば成果物を作れる指示として書く．何度実行しても記録済みの`OK`はいつも満たされるようにする．成果物そのものが毎回同じになることは求めない．実行環境の内容は書き写さないが，`OK`の中で実行環境に言及してよい．
-- 記録にない選択は，`SKIP`したものも含め，AIが決める．
-
-### 書き方
-- 名前の見出しの下に，`OK`だけを並べる．ほかの見出しや，日時のような`OK`以外の情報は書かない．
-- 他の`OK`の前提になるもの，影響範囲の大きいものの順に並べ，IDもその順に`D1`から振る．IDは`.deal.md`の中の参照にだけ使う．書き換えるたびに並べ直し，参照も直す．
-- 各`OK`は，推奨を本文に，カードの理由をそのまま入れ子に書く．「理由:」のラベルは書かず，入れ子は理由だけにする．問いがないと意味が通らない場合だけ，問いの語を補う．
-- 列挙を含む`OK`は，列挙を本文に書くか，項目ごとに別の`OK`に分ける．
-- 語は`OK`として定める．`OK`の文面では定義した語だけを使い，同じ概念を別の語で呼ばない．
-- 指示されなくても満たすことは書かない．同じ説明を2か所に書かず，同じことを別の言い方で書かない．
+- A file format, not a file with a fixed name and location. Markdown, UTF-8 without BOM. Use LF when writing or rewriting, and convert a CRLF target to LF.
+    - In `FIX`, the target `.deal.md` and the `FIX` work's own `.deal.md` sit side by side.
+- Write it as instructions from which the agent can build the deliverable. Every run satisfies every DECIDED card; the deliverable itself need not be identical each time.
+- Do not copy existing files' contents into it, but DECIDED cards may refer to them.
+- The agent decides everything not in the DECIDED list, including unanswered cards.
+- Under the name heading, list only DECIDED cards. No other headings, dates, or the like.
+- Order DECIDED cards with premises of other cards first, then larger impact.
+    - Reading premises first lets `RUN` and `FIX` read later cards correctly.
+- Write each DECIDED card with the recommendation as the body and its reasons nested as is. No "Reasons:" label; nest only reasons.
+- Add words from the question to the body only when it makes no sense without them.
+- Do not put two or more separately agreeable parts in one DECIDED card; split them. Put an enumeration in the body only when its items make no sense apart.
+- Do not write what is satisfied without being instructed, the same explanation twice, or the same thing in other words. Do not call the same concept by different words.
 
 ```
-# <名前>
-- D1: 設定ファイルはTOMLで書く．
-    - ...
-    - ...
-- D2: ...
-    - ...
+# <name>
+- <recommendation>
+    - <reason>
+    - <reason>
+- ...
 ```
 
 ## SAVE
-1. セッションの`OK`を`.deal.md`の書き方にし，「見直し」の節を当てる．候補が出れば，書かずに起票する．見直しで起票した直後の`SAVE`は，見直さずに書く．
-2. 新しいファイルに書く．既存のファイルには追記しない．同じセッションで2回目以降は，そのセッションのファイルを書き直す．既存のファイルに入れたいときは，`.deal.md`の改善として行う．
-3. ファイル名の`.deal.md`より前と置き場所は，ユーザーの指定がなければAIが決める．
-4. ファイルを書けない環境では，`SHOW`と同じにチャットに出す．
+1. Put the DECIDED list in the `.deal.md` format and apply Review. If candidates come out, do not write; start a round. A `SAVE` right after a round started by Review writes without reviewing.
+2. Write to a new file; never append to an existing one. From the second `SAVE` in the same session on, rewrite that file.
+    - While deciding, it cannot be decided whether to append to or update an existing `.deal.md`.
+3. Unless the user specifies them, the agent decides the file name before `.deal.md` and the location.
 
 ## RUN
-- ファイルを指定しない`RUN`は，セッションの`OK`に従う．ファイルを指定した`RUN`は，その`.deal.md`の`OK`にも従う．先に`SAVE`はしない．
-- 作る前に，従う`OK`どうしの食い違いだけを確かめる．あれば作らずに起票する．その直後の`RUN`は，確かめずに作る．
-- `OPEN`のカードは確かめ直さず，AIが決める．
-    - 理由: 確かめ直すと，`SKIP`で任せた意味がなくなる．
-- 作る途中で`OK`を満たせないと分かったら，止めて起票する．
-- 作ったあと，立場のうち`OK`になっていない選択で，ユーザーが別の答えを選びうるものをチャットに一覧で出す．成果物には書かない．
+- In a round, read the current DECIDED list; otherwise read the specified `.deal.md`. Do not `SAVE` before `RUN`.
+- Before building, check the DECIDED list for contradictions; if any, start a round instead. A `RUN` right after that round builds without checking.
+- If during building a DECIDED card turns out impossible to satisfy, stop and start a round.
+    - Silently bending the card makes a decision that appears neither in the presentation nor in the DECIDED list.
+- After building, present in chat, as a list, the decisions in the deck that are not DECIDED cards. Do not write them into the deliverable.
 
-### 成果物に持ち込まないもの
-- このスキルを使っていること，`.deal.md`があること，`OK`がどう決まったか（`.deal.md`やIDへの参照，スキル名，「合意に基づき」「ユーザーの判断で」のような書き方）．成果物は，それだけを読んで意味が通るように書く．
-- `OK`の理由を成果物に残すときは，成果物の中だけで意味が通る文で書く．書くかどうかは，ふつうのコメントの書き方として判断する．
-- このスキルや`.deal.md`を扱うツールを作る作業と，`.deal.md`の改善では，スキルや`.deal.md`のことを書いてよい．IDや「〜で決めた」のような経緯は持ち込まない．
+### Keep out of the deliverable
+- That this skill was used, that a `.deal.md` exists, and how DECIDED cards were decided (references to a `.deal.md`, the skill name, phrasing such as "as agreed" or "per the user's decision").
+    - A `.deal.md` does not necessarily go into a public repository.
+- When keeping a DECIDED card's reason in the deliverable, write it so it makes sense within the deliverable alone. Whether to write it is an ordinary commenting judgment.
+    - This is not a ban on reasons; readers of the code still need them.
+- In work that builds tools handling this skill or `.deal.md`, and in `FIX`, the deliverable may mention the skill and `.deal.md`, but not the history such as "decided in …".
 
-## .deal.mdの改善
-- このスキルは，記録済みの`OK`を書き換える機能を持たない．改善は，対象の`.deal.md`を成果物とするふつうの作業．`RUN`で対象を書き換え，`SAVE`では改善作業の`OK`を別の`.deal.md`に書く．
-- 対象の`OK`を変えるカードは，問いに元のIDと内容を1行で，推奨に変更後の文面ではなく何を含め何を含めないかを，理由に元の`OK`から何が変わるかを書く．
-    - 理由: 文面への操作として問うと，ユーザーは対象の`.deal.md`と照らし合わせないと決められない．
-- 内容を変えない文面の書き換えは，カードにせず，AIが決める．
+## FIX
+- The target `.deal.md` is the deliverable. `RUN` rewrites it; `SAVE` writes the `FIX` work's own DECIDED list to a separate `.deal.md`.
+- Make the changes the user asks for and the candidates of Review step 1 on the target into candidates.
+- In `FIX` cards, ask for intent or a decision, not concrete edits.
+    - Concrete edits cannot be decided without comparing against the target.
+- Rewording that does not change a target DECIDED card's content is not carded; the agent decides.
 
-## 見直し
-1. `OK`の内容が変わるものだけを候補にする．`OK`と理由は，書き直さず削除を推奨にする．
-    - `OK`どうしの食い違い．
-    - 消してAIに決めさせても，成果物がおおむね同じになると見込める`OK`．
-    - 定義がなくても読み違えない語を定める`OK`．
-    - `OK`を支えていない理由（不正確な理由や，その`OK`がなくても成り立つ一般論）．
-2. 「ラウンド」の4と5に従って起票する．
-3. `.deal.md`を書くときに，内容を変えない整えをカードにせずに行う．表記揺れを直し，分けられる`OK`を分け，他の`OK`から導ける`OK`や文と，重複や言い換えを消し，定義していない語を定義済みの語に置き換え，並べ替えてIDと参照を振り直す．
+## Review
+1. Make candidates only of changes to DECIDED cards' content: conflicts among DECIDED cards, DECIDED cards whose deletion would leave the deliverable roughly the same with the agent deciding, DECIDED cards defining terms that would not be misread without the definition, and reasons that do not support their card. Recommend deletion rather than rewriting DECIDED cards or reasons.
+    - Removing only duplicates leaves cards that have served their role, and the `.deal.md` only grows. Rewriting candidates would grow the text at every Review.
+2. Build the round list by steps 4 and 5 of Round.
+3. When writing, the agent does content-preserving tidying without cards: reordering, unifying line endings, and merging or splitting cards without changing content.
+    - Carding the tidying would bury the cards that change content.
 
-## 引き継ぎ
-- `OPEN`のカードが残ったまま別のセッションに引き継ぐときは，`SAVE`した`.deal.md`と最後のラウンドの出力を渡す．渡された出力はコメントとして受ける．
+## Handover
+- When handing over to another session with cards awaiting replies, pass the `SAVE`d `.deal.md` and the last round's output. Treat a passed output as a comment.
