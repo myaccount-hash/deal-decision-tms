@@ -2,9 +2,11 @@
 
 作業の前に，エージェントが立場を持って示すカードで決めごとをユーザとそろえ，そろえた決めごとに従って作業する．
 
-決めごとは，Truth Maintenance System(TMS)の依存関係と，Y-statementで書く決定ログの記録を合わせた形で持つ．どの決めごとが何に頼っているかと，なぜその案を選んだかを両方残すので，前提が変わっても影響する決めごとだけを理由とともに見直せ，決めごとどうしが整合した設計を保てる．
+**エージェントは前提の変化に弱い．** 対話の途中で前提が変わっても，その前提に頼っていた決めごとを見直さないまま作業を続けるので，古い前提で決めたことと新しい前提で決めたことが食い違った成果物ができる．
 
-> **English summary:** deal is a Claude Code skill for aligning design decisions with an AI agent before it does the work. It combines a truth maintenance system (TMS) with an architecture decision log written as Y-statements. Each decision records the chosen option, rejected alternatives, rationale, and trade-off, plus explicit dependencies on facts and requirements. When a premise changes, only the decisions that depend on it are reopened. Decisions change only through their dependencies, never by plain user pressure, and every change needs the user's approval. The result is a set of design decisions that stays consistent.
+そこでdealは，決めごとを，Truth Maintenance System(TMS)の依存関係と，Y-statementで書く決定ログの記録を合わせた形で持つ．どの決めごとが何に頼っているかと，なぜその案を選んだかを両方残すので，前提が変わっても影響する決めごとだけを理由とともに見直せ，決めごとどうしが整合した設計を保てる．
+
+> **English summary:** deal is a Claude Code skill for aligning design decisions with an AI agent before it does the work. AI agents are weak at handling changed premises: when a premise changes mid-conversation, they keep working without revisiting the decisions that relied on it, and the output ends up mixing decisions made under old and new premises. deal addresses this by combining a truth maintenance system (TMS) with an architecture decision log written as Y-statements. Each decision records the chosen option, rejected alternatives, rationale, and trade-off, plus explicit dependencies on facts and requirements. When a premise changes, only the decisions that depend on it are reopened. Decisions change only through their dependencies, never by plain user pressure, and every change needs the user's approval. The result is a set of design decisions that stays consistent.
 
 ## インストール（Claude Code）
 
