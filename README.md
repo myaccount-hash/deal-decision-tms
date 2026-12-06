@@ -15,7 +15,7 @@
 
 ## インストール（claude.ai）
 
-リポジトリのルートで`scripts/build-skill.sh deal`を実行して`dist/deal.skill`を作り，Customize > Skillsからアップロードする．
+リポジトリのルートで`(cd skills && zip -r ../deal.skill deal)`を実行して`deal.skill`を作り，Customize > Skillsからアップロードする．
 
 ## 使い方
 
