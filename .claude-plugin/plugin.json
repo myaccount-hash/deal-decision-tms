@@ -1,7 +1,7 @@
 {
     "name": "deal",
     "description": "作業の前に，エージェントが立場を持って示すカードで決めごとをユーザとそろえ，そろえた決めごとに従って作業する．",
-    "version": "4.0.0",
+    "version": "5.0.0",
     "author": {
         "name": "myaccount-hash"
     },
